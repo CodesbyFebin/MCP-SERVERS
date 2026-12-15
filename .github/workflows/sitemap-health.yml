@@ -23,6 +23,8 @@ jobs:
         run: npm ci
 
       - name: Crawl sitemap and verify every URL returns 200
+        env:
+          SITEMAP_PATH_STYLE: slashless
         run: node scripts/verify-sitemap.mjs
 
       - name: Submit sitemap/IndexNow
