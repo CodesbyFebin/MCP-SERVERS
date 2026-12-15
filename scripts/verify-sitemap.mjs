@@ -1,7 +1,8 @@
 // Verifies the canonical Next sitemap endpoint and every URL it lists.
-const baseUrl = (process.env.PRODUCTION_BASE_URL || "https://mcpserver.in").replace(/\/$/, "");
+const baseUrl = (process.env.PRODUCTION_BASE_URL || "https://www.mcpserver.in").replace(/\/$/, "");
 const sitemapUrl = `${baseUrl}/sitemap.xml`;
 const CONCURRENCY = Number(process.env.SITEMAP_CHECK_CONCURRENCY || 25);
+const PATH_STYLE = process.env.SITEMAP_PATH_STYLE || "trailing-slash";
 
 function extractLocs(xml) {
   return [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1].trim());
@@ -23,6 +24,10 @@ async function checkUrl(url) {
 }
 
 async function main() {
+  if (!["trailing-slash", "slashless"].includes(PATH_STYLE)) {
+    throw new Error("SITEMAP_PATH_STYLE must be trailing-slash or slashless.");
+  }
+
   console.log(`Fetching canonical sitemap from ${sitemapUrl} ...`);
   let xml;
   try {
@@ -39,11 +44,15 @@ async function main() {
   }
 
   const uniqueUrls = [...new Set(urls)];
-  const invalidOrigin = uniqueUrls.filter((url) => !url.startsWith(`${baseUrl}/`) && url !== `${baseUrl}/`);
-  const invalidShape = uniqueUrls.filter((url) => new URL(url).pathname !== "/" && !new URL(url).pathname.endsWith("/"));
+  const invalidOrigin = new Set(uniqueUrls.filter((url) => !url.startsWith(`${baseUrl}/`) && url !== baseUrl));
+  const invalidShape = uniqueUrls.filter((url) => {
+    if (invalidOrigin.has(url)) return false;
+    const path = new URL(url).pathname;
+    return path !== "/" && path.endsWith("/") !== (PATH_STYLE === "trailing-slash");
+  });
 
-  if (invalidOrigin.length || invalidShape.length) {
-    console.error(`FAIL: sitemap contains ${invalidOrigin.length} non-canonical origin URL(s) and ${invalidShape.length} non-canonical path URL(s).`);
+  if (invalidOrigin.size || invalidShape.length) {
+    console.error(`FAIL: sitemap contains ${invalidOrigin.size} non-canonical origin URL(s) and ${invalidShape.length} non-canonical path URL(s).`);
     process.exit(1);
   }
 
